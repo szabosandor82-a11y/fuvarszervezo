@@ -301,9 +301,39 @@
     return rows;
   }
 
+  /* ===== V157 – LAPOZOTT LEKÉRÉS ======================================
+     A Supabase egy kérésre legfeljebb 1000 sort ad (a többit szó nélkül
+     levágja). Az „összeset” kérő lekérések ezért eddig 1000 sor fölött
+     csonkák voltak: az archiválás a legújabb fájlokat nem látta (1075-ből a
+     legrégebbi 1000-et), és a fuvarok betöltése is így járt volna 1000 fuvar
+     fölött – a LEGÚJABBAK tűntek volna el. Most lapokban kérünk, amíg el nem
+     fogy (üres lapig – ha a szerver 1000-nél kisebb lapot adna, az se vágjon
+     le semmit). A rendezéshez mindig hozzávesszük az azonosítót, hogy a
+     lapok határán ne csússzon el semmi. */
+  async function fetchAllPagesV157(table, params, pageSize = 1000) {
+    const out = [];
+    const seen = new Set();
+    for (let offset = 0, guard = 0; guard < 500; guard++) {
+      const page = await dbRequest(`${table}?${qs({ ...params, limit: String(pageSize), offset: String(offset) })}`);
+      if (!Array.isArray(page) || !page.length) break;
+      /* ha a szerver (vagy egy közbülső réteg) figyelmen kívül hagyná a
+         lapozást, ugyanazok a sorok jönnének újra – ilyenkor megállunk */
+      let fresh = 0;
+      for (const row of page) {
+        const key = row && row.id != null ? String(row.id) : null;
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
+        out.push(row); fresh++;
+      }
+      if (!fresh) break;
+      offset += page.length;
+    }
+    return out;
+  }
+
   /* ===== V151 – FÜGGŐ RENDELÉSEK (csak admin) ========================= */
   async function fetchPendingOrdersV151() {
-    const rows = await dbRequest(`pending_orders?${qs({ select: 'id,payload,followup_date,status,updated_at', status: 'eq.open', order: 'followup_date.asc' })}`);
+    const rows = await fetchAllPagesV157('pending_orders', { select: 'id,payload,followup_date,status,updated_at', status: 'eq.open', order: 'followup_date.asc,id.asc' });
     return (rows || []).map(row => ({ ...(row.payload || {}), id: row.id, followupDate: row.followup_date || row.payload?.followupDate || '', status: row.status, serverUpdatedAt: row.updated_at }));
   }
   async function savePendingOrderV151(rec) {
@@ -592,13 +622,13 @@
   }
 
   async function fetchOrders() {
-    const rows = await dbRequest(`orders?${qs({ select: 'id,schedule_date,vehicle_id,driver_key,order_no,project_name,sequence,payload,updated_at', order: 'schedule_date.asc,sequence.asc' })}`);
+    const rows = await fetchAllPagesV157('orders', { select: 'id,schedule_date,vehicle_id,driver_key,order_no,project_name,sequence,payload,updated_at', order: 'schedule_date.asc,sequence.asc,id.asc' });
     remoteLoaded = true;
     return (rows || []).map(rowToOrder);
   }
 
   async function fetchBacklog() {
-    const rows = await dbRequest(`backlog_entries?${qs({ select: 'id,source_order_id,target_order_id,moved_to_date,payload,updated_at', order: 'moved_to_date.asc,updated_at.asc' })}`);
+    const rows = await fetchAllPagesV157('backlog_entries', { select: 'id,source_order_id,target_order_id,moved_to_date,payload,updated_at', order: 'moved_to_date.asc,updated_at.asc,id.asc' });
     return (rows || []).map(row => ({ ...(row.payload || {}), id: row.id, sourceOrderId: row.source_order_id || row.payload?.sourceOrderId, targetOrderId: row.target_order_id || row.payload?.targetOrderId, movedToDate: row.moved_to_date || row.payload?.movedToDate }));
   }
 
@@ -743,9 +773,9 @@
   /* V132: adminnál a háttérfrissítés nem tölti le a teljes archívumot,
      csak a megadott naptól kezdve. */
   async function fetchOrdersSinceV132(fromDate) {
-    const params = { select: 'id,schedule_date,vehicle_id,driver_key,order_no,project_name,sequence,payload,updated_at', order: 'schedule_date.asc,sequence.asc' };
+    const params = { select: 'id,schedule_date,vehicle_id,driver_key,order_no,project_name,sequence,payload,updated_at', order: 'schedule_date.asc,sequence.asc,id.asc' };
     if (fromDate) params.schedule_date = `gte.${fromDate}`;
-    const rows = await dbRequest(`orders?${qs(params)}`);
+    const rows = await fetchAllPagesV157('orders', params);
     return (rows || []).map(rowToOrder);
   }
 
@@ -802,7 +832,7 @@
     }
     let sourceReports = new Set();
     try {
-      const rows = await dbRequest(`delivery_reports?${qs({ select: 'id', note: 'ilike.*outlook*forr*' })}`);
+      const rows = await fetchAllPagesV157('delivery_reports', { select: 'id', note: 'ilike.*outlook*forr*', order: 'id.asc' });
       sourceReports = new Set((rows || []).map(row => String(row.id)));
     } catch (error) { console.warn('[V132] a forrásmellékletek azonosítása nem sikerült', error); }
     const counts = new Map();
@@ -1239,10 +1269,10 @@
   }
 
   async function listAllDeliveryFiles() {
-    return dbRequest(`delivery_report_files?${qs({
+    return fetchAllPagesV157('delivery_report_files', {
       select: 'id,report_id,order_id,storage_path,file_name,mime_type,file_size,created_at',
-      order: 'created_at.asc'
-    })}`);
+      order: 'created_at.asc,id.asc'
+    });
   }
 
   async function listDeliveryFiles(orderId) {
