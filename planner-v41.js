@@ -1890,6 +1890,7 @@
         <label>Felvétel dátuma<input data-field="scheduleDate" type="date" value="${htmlEsc(entry.scheduleDate)}"></label>
         <label>Sofőr${driverSelectV150(entry)}</label>
         <div class="v151-import-pending"><label class="check"><input type="checkbox" class="v151-pending-check" ${entry.pendingV151 ? 'checked' : ''}> Függő rendelésbe (még nincs visszaigazolva)</label>${entry.pendingV151 ? `<label>Rákérdezés napja<input type="date" class="v151-pending-date" value="${htmlEsc(entry.pendingV151.date || '')}"></label>` : ''}</div>
+        ${extraAttachHtmlV159(entry)}
         ${entry.messageOrderNos?.length > 1 ? `<label class="v43-all-order-nos">Rendelésszámok a levélben<input value="${htmlEsc(entry.messageOrderNos.join(', '))}" readonly></label>` : ''}
         <label>${entry.messageOrderNos?.length > 1 ? 'Aktuális rendelés száma' : 'Rendelésszám'}<input data-field="orderNo" value="${htmlEsc(entry.orderNo)}" placeholder="pl. 004911">${(entry.fullOrderRefs || []).length ? `<small class="v145-ref">Bizonylat: ${htmlEsc(entry.fullOrderRefs.join(', '))}</small>` : ''}</label>
         <label>Felrakó neve${supplierNameSelect(entry)}</label>
@@ -1965,16 +1966,61 @@
     allDriverBarV150();
   }
 
+  /* ===== V159 – EGYÉB MELLÉKLETEK AZ IMPORT KÁRTYÁN =====================
+     Ugyanúgy, mint a fuvar szerkesztőjének Csatolmány részén: a kártyára
+     húzott (vagy kiválasztott) fájlok importáláskor a fuvarhoz – függő
+     rendelésnél a függő rendeléshez – mentődnek. A kártyára húzott fájl NEM
+     indít új importot (akkor sem, ha .msg levél). */
+  const extraFilesV159 = new Map();           // entry._id → File[]
+  function extraAttachHtmlV159(entry) {
+    const files = extraFilesV159.get(entry._id) || [];
+    return `<div class="v159-attach" data-v159-attach>
+      <div class="v159-attach-drop" tabindex="0" role="button">📎 Egyéb mellékletek – húzd ide vagy kattints<input type="file" multiple hidden></div>
+      ${files.map((file, i) => `<div class="v159-attach-row"><span>📎 ${htmlEsc(file.name)}</span><button type="button" data-v159-remove="${i}" title="Eltávolítás">×</button></div>`).join('')}
+    </div>`;
+  }
+  function addExtraFilesV159(entry, list) {
+    const all = [...(list || [])].filter(file => file && file.size);
+    const big = all.filter(file => file.size > 12 * 1024 * 1024);
+    if (big.length) alert(`Ez a fájl túl nagy (12 MB a határ): ${big.map(f => f.name).join(', ')}`);
+    const ok = all.filter(file => file.size <= 12 * 1024 * 1024);
+    if (!ok.length) return;
+    extraFilesV159.set(entry._id, [...(extraFilesV159.get(entry._id) || []), ...ok]);
+    renderPending();
+  }
+  function bindExtraAttachV159(card, entry) {
+    const box = card.querySelector('[data-v159-attach]');
+    if (!box) return;
+    const drop = box.querySelector('.v159-attach-drop'), input = box.querySelector('input[type="file"]');
+    drop.addEventListener('click', () => input.click());
+    drop.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); input.click(); } });
+    input.addEventListener('change', () => addExtraFilesV159(entry, input.files));
+    for (const type of ['dragenter', 'dragover']) box.addEventListener(type, event => { event.preventDefault(); event.stopPropagation(); drop.classList.add('drag'); });
+    box.addEventListener('dragleave', event => { event.stopPropagation(); drop.classList.remove('drag'); });
+    box.addEventListener('drop', event => {
+      event.preventDefault(); event.stopPropagation(); drop.classList.remove('drag');
+      addExtraFilesV159(entry, event.dataTransfer?.files);
+    });
+    box.querySelectorAll('[data-v159-remove]').forEach(button => button.addEventListener('click', () => {
+      const files = (extraFilesV159.get(entry._id) || []).slice();
+      files.splice(+button.dataset.v159Remove, 1);
+      extraFilesV159.set(entry._id, files);
+      renderPending();
+    }));
+  }
+
   function bindPreviewEditors() {
     document.querySelectorAll('.v38-preview-card').forEach(card => {
       const entry = pending.find(item => item._id === card.dataset.entryId);
       if (!entry) return;
+      bindExtraAttachV159(card, entry);
       card.querySelector('.v38-approved')?.addEventListener('change', event => { entry.approved = event.target.checked; renderPending(); });
       card.querySelector('.v38-remove')?.addEventListener('click', () => { pending = pending.filter(item => item !== entry); renderPending(); });
       /* V151: függő rendelésbe jelölés */
       card.querySelector('.v151-pending-check')?.addEventListener('change', event => {
         if (event.target.checked) {
-          const d = new Date(); d.setDate(d.getDate() + 2); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+          /* V159: alapból a KÖVETKEZŐ munkanap (eddig: 2 nap múlva) */
+          const d = new Date(); d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
           const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
           entry.pendingV151 = { date: entry.pendingV151?.date || iso };
         } else delete entry.pendingV151;
@@ -2396,6 +2442,15 @@ ${entry.subject || ''}`) || project;
       if (inline?.length && order?.id && typeof global.saveOrderAttachmentsV73 === 'function') {
         global.saveOrderAttachmentsV73(order.id, inline);
       }
+      /* V159: a kártyára húzott egyéb mellékletek a fuvarhoz (függő
+         rendelésnél a függő rendeléshez) – mint a szerkesztő Csatolmány része */
+      const extras = extraFilesV159.get(entry?._id) || [];
+      if (extras.length && order?.id) {
+        order.hasManualAttachV110 = true;
+        order.manualAttachNamesV110 = [...new Set([...(order.manualAttachNamesV110 || []), ...extras.map(f => f.name)])];
+        extraFilesV159.delete(entry._id);
+        Promise.resolve(global.saveOrderAttachmentFilesV110?.(order.id, extras)).catch(error => console.warn('[V159] egyéb melléklet mentése', error));
+      }
     });
     /* a régi fuvar mellékleteinek átkötése az újra
        V137: előbb az új fuvar kerül fel (a hivatkozás miatt), utána az
@@ -2628,6 +2683,7 @@ ${entry.subject || ''}`) || project;
     ensureSupplierMaster,
     migrateV41MasterData,
     syncBacklogItemState,
+    __extraFilesV159: extraFilesV159,
     isJunkProjectNameV158,
     supplierCandidatesV155,
     parseDroppedFile,

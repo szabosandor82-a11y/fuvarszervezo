@@ -3668,15 +3668,38 @@ function calMonthStartV121(){
 
    A budapesti cím felismerése az irányítószámból megy: 1011-től 1239-ig
    minden budapesti kerület. Ha nincs irányítószám, a város nevét nézzük. */
+/* V159: a „zöld” terület Budapest ÉS a környéke: a Deák tértől számított kb.
+   40 km-es körön belüli települések (pl. Szentendre, Budaörs, Törökbálint,
+   Biatorbágy, Szigetszentmiklós, Dunaharaszti, Maglód, Monor). A címekhez
+   ritkán van koordináta, ezért a település nevéből (vagy a budapesti
+   irányítószámból) döntünk. Ami ezen kívül esik: piros. */
 function budapestiCimV125(cim){
   const szoveg = String(cim || '').trim();
   if (!szoveg) return null;                      // nem tudjuk eldönteni
-  const irsz = szoveg.match(/\b(\d{4})\b/);
-  if (irsz) {
-    const szam = +irsz[1];
-    return szam >= 1011 && szam <= 1239;
-  }
-  return /budapest|\bbp\b/i.test(szoveg);
+  const irsz = szoveg.match(/\b(\d{4})(?!\d)/) || szoveg.match(/^(\d{4})/);
+  if (irsz && +irsz[1] >= 1011 && +irsz[1] <= 1239) return true;
+  if (/\bbp\b/i.test(szoveg)) return true;
+  const KORON_BELUL = ('alcsutdoboz alsonemedi aporka bag baracska biatorbagy bicske budajeno budakalasz budakeszi budaors ' +
+  'bugyi csevharaszt csobanka csomad csomor delegyhaza diosd domony dunabogdany dunaharaszti dunakeszi dunavarsany ' +
+  'ecser ercsi erd etyek felsopakony fot galgamacsa god godollo gomba gyal gyermely gyomro gyuro halasztelek ' +
+  'herceghalom inarcs isaszeg ivancsa kajaszo kerepes kisoroszi kistarcsa kiskunlachaza leanyfalu maglod ' +
+  'majoshaza many martonvasar mende mogyorod monor nagykovacsi nagytarcsa ocsa orbottyan paty pecel perbal peteri ' +
+  'pilisborosjeno piliscsaba pilisjaszfalu pilisszanto pilisszentivan pilisszentkereszt pilisvorosvar pocsmegyer ' +
+  'pomaz pusztazamor rackeresztur remeteszolos solymar soskut sulysap szada szentendre szigetbecse szigetcsep ' +
+  'szigethalom szigetmonostor szigetszentmarton szigetszentmiklos szigetujfalu szod tahitotfalu tahi taksony ' +
+  'tarnok telki tinnye tok tokol tordas torokbalint ullo urom vac vacratot vackisujfalu vasad vecses veresegyhaz ' +
+  'visegrad zsambek budapest').split(/\s+/).filter(Boolean);
+  const t = ' ' + szoveg.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/(\d)([a-z])/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ') + ' ';
+  if (KORON_BELUL.some(nev => t.includes(' ' + nev + ' '))) return true;
+  if (irsz) return false;                        // ismert, de a körön kívüli település
+  /* irányítószám nélkül: ha a cím egy településnévvel kezdődik („Siófok,
+     Vitorlás utca 16.”, „Felcsút”), az a körön kívül van */
+  const elso = szoveg.split(',')[0].trim();
+  const UTCA = ['utca', 'u', 'út', 'ut', 'tér', 'ter', 'körút', 'krt', 'köz', 'sor', 'fasor', 'sétány', 'park', 'telep', 'raktár', 'projekt'];
+  if (elso && /^[A-Za-zÀ-ÿŐőŰű\s-]{2,40}$/.test(elso)
+      && !elso.toLowerCase().split(/[\s.-]+/).some(szo => UTCA.includes(szo))) return false;
+  return null;
 }
 
 /* Egy fuvar akkor budapesti, ha a FELRAKÓ és a LERAKÓ is az. */
@@ -3796,7 +3819,7 @@ function openCalendarDayV121(datum){
     const sofor=(state.vehicles||[]).find(v=>v.id===order.vehicleId);
     const kulcs=typeof v24DriverKey==='function'?v24DriverKey(sofor||{}):'';
     const notes=calendarOrderNotesV122(order);
-    return `<article class="v122-cal-detail" data-driver="${esc(kulcs)}"><header><span>${index+1}. fuvar</span><b>${esc((typeof orderLabelV145==='function'?orderLabelV145(order):(order?.orderNo||''))||'—')}</b><small>${esc(sofor?.driverName||'Nincs sofőr')}</small></header>
+    return `<article class="v122-cal-detail" data-driver="${esc(kulcs)}"><header><span>${index+1}. fuvar</span><b class="v159-cal-link" role="link" tabindex="0" title="Megnyitás a főoldalon" onclick="v159OpenOrderOnPlanner('${esc(order.id)}','${datum}')" onkeydown="if(event.key==='Enter')v159OpenOrderOnPlanner('${esc(order.id)}','${datum}')">${esc((typeof orderLabelV145==='function'?orderLabelV145(order):(order?.orderNo||''))||'—')}</b><small>${esc(sofor?.driverName||'Nincs sofőr')}</small></header>
       <p><b>Felrakó:</b> ${esc(order.pickupName||'Nincs megadva')} · ${esc(order.pickupAddress||'')}</p>
       <p><b>Lerakó:</b> ${esc(order.projectName||'Egyedi úticél')} · ${esc(order.dropAddress||'')}</p>
       ${order.pickupFrom||order.dropFrom?`<p><b>Időablak:</b> ${esc([order.pickupFrom&&`felrakó ${order.pickupFrom}${order.pickupTo?`–${order.pickupTo}`:''}`,order.dropFrom&&`lerakó ${order.dropFrom}${order.dropTo?`–${order.dropTo}`:''}`].filter(Boolean).join(' · ') )}</p>`:''}
@@ -3805,6 +3828,25 @@ function openCalendarDayV121(datum){
   const planner=$('#calendarOpenPlanner');if(planner)planner.onclick=()=>openCalendarPlannerV122(datum);
   if(typeof dialog.showModal==='function')dialog.showModal();
 }
+
+/* V159: a naptár felugró ablakában a rendelésszámra kattintva a főoldal nyílik
+   arra a napra, és a fuvar buborékja odagörgetve, pár másodpercig kiemelve
+   látszik. */
+function v159OpenOrderOnPlanner(orderId,datum){
+  openCalendarPlannerV122(datum);
+  let tries=0;
+  const find=()=>{
+    const id=String(orderId);
+    const el=[...document.querySelectorAll('#planner article.bubble[data-id], article.bubble[data-id]')]
+      .find(x=>x.dataset.id===id||String(x.dataset.ids||x.dataset.orderIds||'').split(',').includes(id));
+    if(!el){if(++tries<15)setTimeout(find,120);return}
+    try{el.scrollIntoView({block:'center',behavior:'smooth'})}catch(_){el.scrollIntoView()}
+    el.classList.remove('v159-flash');void el.offsetWidth;el.classList.add('v159-flash');
+    setTimeout(()=>el.classList.remove('v159-flash'),3500);
+  };
+  setTimeout(find,60);
+}
+window.v159OpenOrderOnPlanner=v159OpenOrderOnPlanner;
 
 function openCalendarPlannerV122(datum){
   const dialog=$('#calendarDayDialog');if(dialog?.open)dialog.close();

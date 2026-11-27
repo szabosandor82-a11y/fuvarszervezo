@@ -2740,6 +2740,15 @@
       if (nav) nav.insertBefore(refreshButton, controls?.parentElement === nav ? controls : null);
       refreshButton.onclick = refreshOnlineNow;
     }
+    /* V159: a Beállítások gomb MINDIG közvetlenül a Frissítés alatt. Eddig a
+       menü végére került (a „Fuvar napja és műveletek” blokk után): a Fuvarok
+       oldalon így a legalján volt, minden más oldalon – ahol a blokk rejtett –
+       a Frissítés alatt. */
+    {
+      const settingsButton = document.querySelector('nav .nav[data-page="onlineAdmin"]');
+      const refreshButton = byId('manualOnlineRefresh');
+      if (settingsButton && refreshButton && refreshButton.nextElementSibling !== settingsButton) refreshButton.after(settingsButton);
+    }
     if (!byId('transferDialog')) {
       const dialog = document.createElement('dialog'); dialog.id = 'transferDialog';
       dialog.innerHTML = `<form id="transferForm"><div class="dialog-head"><h3 id="transferTitle">Fuvar átadása</h3><button type="button" class="close" data-close-transfer>×</button></div><input id="transferOrderId" type="hidden"><p id="transferInfo" class="notice"></p><label>Átvevő sofőr<select id="transferTarget"></select></label><label>Megjegyzés<textarea id="transferNote" rows="3" placeholder="Opcionális"></textarea></label><button type="submit">Átadási kérés elküldése</button></form>`;
