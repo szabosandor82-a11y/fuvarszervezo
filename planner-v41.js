@@ -82,7 +82,9 @@
       const fuvar = (rows[i].parts || []).find(part => /^fuvar$/i.test(String(part.str || '').trim()));
       const next = rows[i + 1];
       if (!next || next.page !== rows[i].page) continue;
-      const parts = (next.parts || []).filter(part => part.x >= head.x - 4 && (!fuvar || part.x < fuvar.x - 4));
+      /* V158: az érték a feliratnál kicsit balrább is kezdődhet (pl. 358 a
+         364-hez képest) – eddig ezért üresen jött vissza. */
+      const parts = (next.parts || []).filter(part => part.x >= head.x - 24 && (!fuvar || part.x < fuvar.x - 4));
       const text = parts.map(part => part.str).join(' ').replace(/\s+/g, ' ').trim();
       if (text) return text;
     }
@@ -850,9 +852,21 @@
     return score;
   }
 
+  /* V158: bizonylat-szövegdarab nem lehet projektnév (sem felismerésben, sem a
+     törzsben) – ilyen név minden PDF fejlécének szavait tartalmazza, ezért a
+     pontozásban mindig nyerne. */
+  function isJunkProjectNameV158(name) {
+    const text = String(name || '');
+    return text.length > 80 || /ad[oó]sz[aá]m|fizet[eé]si\s+(?:m[oó]d|hat[aá]rid)|term[eé]kk[oó]d|megnevez[eé]s\s+mennyis[eé]g|\bsorsz\.|rakt[aá]r:\s/i.test(text);
+  }
+  function projectCandidatesV158() {
+    return (typeof state !== 'undefined' ? state.projects || [] : []).filter(item => !isJunkProjectNameV158(item?.name));
+  }
+
   function bestProject(sourceText, hint = '') {
+    if (isJunkProjectNameV158(hint)) hint = '';
     const sourceNorm = nrm(sourceText), hintNorm = nrm(hint);
-    const projects = typeof state !== 'undefined' ? state.projects || [] : [];
+    const projects = projectCandidatesV158();
     const candidates = projects.map(project => ({ project, score: projectScore(project, sourceNorm, hintNorm) }))
       .sort((a, b) => b.score - a.score || Number(Boolean(b.project.address)) - Number(Boolean(a.project.address)));
     if (!candidates.length || candidates[0].score < 8) {
@@ -982,10 +996,31 @@
     return found.join('\n');
   }
 
-  function projectFromPdfMaster(pdfText = '', pdfLines = [], hint = '', mode = 'SR0') {
+  /* V158: a projekt felismerése a rendelés-PDF-ből.
+     1. a „Projekt név” oszlop pontos értéke (koordináta szerint) – ha ilyen
+        nevű projekt van a törzsben, az;
+     2. a „Raktár:” / „Projekt név” körüli szövegben keresés – de a szöveg-
+        darab maga SOHA nem lehet projektnév (eddig a talált egyezés híján ez
+        került be, sőt a törzsbe is – és onnan minden importnál nyert);
+     3. a teljes PDF és a fájlnév alapján;
+     4. ha a törzsben nincs ilyen projekt: a bizonylat szerinti tiszta név. */
+  function projectFromPdfMaster(pdfText = '', pdfLines = [], hint = '', mode = 'SR0', pdfRows = null) {
+    const columnName = Array.isArray(pdfRows) && pdfRows.length ? String(customerProjectNameV145(pdfRows) || '').trim() : '';
+    const cleanColumn = columnName && !isJunkProjectNameV158(columnName) ? columnName : '';
+    if (cleanColumn) {
+      const exact = projectCandidatesV158().find(item => nrm(item.name) === nrm(cleanColumn));
+      if (exact) return projectMasterByIdentity({ id: exact.id || '', name: exact.name, address: exact.address || '', defaultRecipientId: exact.defaultRecipientId || '', reason: 'a bizonylat Projekt név mezője · törzsadatból' });
+      /* a bizonylat egyértelműen megnevezi a projektet: csak a NÉV alapján
+         keresünk hasonlót a törzsben (a fejléc többi szava – pl. a cég saját
+         címe, „Láva u.” – nem téríthet el) */
+      const similar = bestProject(cleanColumn, '');
+      if (similar && similar.name && similar.id) return projectMasterByIdentity(similar);
+      return { id: '', name: cleanColumn, address: '', reason: 'a bizonylat Projekt név mezője – nincs a projekttörzsben' };
+    }
     const labelText = projectLabelWindow(pdfText, pdfLines, mode);
-    let project = labelText ? bestProject(labelText, labelText) : null;
+    let project = labelText ? bestProject(labelText, '') : null;
     if (!project || !project.name) project = bestProject(pdfText, hint);
+    if ((!project || !project.name) && cleanColumn) project = { id: '', name: cleanColumn, address: '', reason: 'a bizonylat Projekt név mezője – nincs a projekttörzsben' };
     return projectMasterByIdentity(project);
   }
 
@@ -1290,7 +1325,7 @@
     } else if (isCustomerTypeV145(orderType)) {
       /* V145: vevő rendelés – felrakó a KRPR, lerakó a „Projekt név”. */
       pickup = { ...centralSupplierV145(), reason: `${orderType}: felrakó a központi raktár (KRPR)` };
-      project = projectFromPdfMaster(pdfText || combined, pdfLines, hint, 'SR0') || bestProject(combined, hint);
+      project = projectFromPdfMaster(pdfText || combined, pdfLines, hint, 'SR0', pdfRows) || bestProject(combined, hint);
       project = projectMasterByIdentity(project);
       /* A „Projekt név” oszlop: a fejléc alatti sorban az oszlop x-helyzete
          szerint – szöveg szerint nem választható le a fizetési határidőről. */
@@ -1322,7 +1357,7 @@
       pickupRole = 'project'; dropRole = 'supplier';
     } else {
       supplier = supplierFromPdfHeader(pdfText, pdfLines) || bestSupplier(combined);
-      project = projectFromPdfMaster(pdfText || combined, pdfLines, hint, 'SR0') || bestProject(combined, hint);
+      project = projectFromPdfMaster(pdfText || combined, pdfLines, hint, 'SR0', pdfRows) || bestProject(combined, hint);
       project = projectMasterByIdentity(project);
       pickup = supplier;
       drop = project;
@@ -1946,9 +1981,25 @@
         renderPending();
       });
       card.querySelector('.v151-pending-date')?.addEventListener('change', event => { if (entry.pendingV151) entry.pendingV151.date = event.target.value; });
-      /* V150: napváltáskor a sofőrválasztó frissül (ki dolgozik aznap) */
-      card.querySelector('[data-field="scheduleDate"]')?.addEventListener('change', () => setTimeout(renderPending, 0));
-      card.querySelectorAll('[data-field]').forEach(input => input.addEventListener('change', () => {
+      /* V158: a dátummező gépelés közben (pl. a nap első számjegye után) már
+         „change” eseményt küld. Eddig erre az egész kártya újrarajzolódott, a
+         mező elvesztette a fókuszt – csak egy karaktert lehetett beírni. Most
+         gépelés közben csak az értéket jegyezzük meg; a kártya akkor frissül
+         (sofőrválasztó, figyelmeztetések), amikor elhagyod a mezőt vagy
+         Entert nyomsz – ugyanúgy írható, mint az új fuvar űrlapján. */
+      card.querySelectorAll('input[type="date"][data-field]').forEach(input => {
+        const startValue = input.value;
+        input.addEventListener('change', () => {
+          if (!input.value) return;
+          entry[input.dataset.field] = input.value;
+          if (input.dataset.field === 'scheduleDate') entry.scheduleDateManual = true;
+        });
+        input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); input.blur(); } });
+        input.addEventListener('blur', () => {
+          if (input.value !== startValue && input.value) input.dispatchEvent(new Event('v158commit'));
+        });
+      });
+      card.querySelectorAll('[data-field]').forEach(input => input.addEventListener(input.type === 'date' ? 'v158commit' : 'change', () => {
         const field = input.dataset.field;
         entry[field] = input.value.trim();
         /* V145: a kézzel átírt rendelésszámhoz a bizonylat szerinti teljes
@@ -2577,6 +2628,7 @@ ${entry.subject || ''}`) || project;
     ensureSupplierMaster,
     migrateV41MasterData,
     syncBacklogItemState,
+    isJunkProjectNameV158,
     supplierCandidatesV155,
     parseDroppedFile,
     processFiles,

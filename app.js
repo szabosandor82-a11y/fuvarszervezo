@@ -3030,6 +3030,8 @@ function renderReports(){
   const fromDate=(order,startDate)=>!!order?.scheduleDate&&order.scheduleDate>=startDate;
   const ensureProject=order=>{
     if(!order?.projectName)return null;
+    /* V158: bizonylat-szövegdarab nem kerülhet projektként a törzsbe */
+    if(window.V41OutlookImport?.isJunkProjectNameV158?.(order.projectName))return null;
     let project=(order.projectId&&state.projects.find(item=>item.id===order.projectId))||state.projects.find(item=>norm(item.name)===norm(order.projectName));
     if(!project){
       project={id:uid(),name:order.projectName,address:order.dropAddress||'',defaultRecipientId:'',active:true,manualOverride:true,learnedFromOrder:true,createdAt:stamp()};
@@ -4071,8 +4073,66 @@ function backlogGroupHtml(rows, today) {
         <button type="button" class="bl-undo" title="Áthelyezés visszavonása – a tétel visszakerül az eredeti napra" onclick="event.stopPropagation();undoBacklogMove('${esc(b.targetOrderId)}','${esc(b.itemId)}')">Vissza</button>
         <button type="button" class="bl-open" title="Ugrás a fuvarra" onclick="event.stopPropagation();openBacklogResult('${esc(b.targetOrderId)}','${esc(b.movedToDate)}')">↗</button>
       </div>`).join('')}
+      ${backlogOrderButtonsV158(list)}
     </div>`).join('');
 }
+/* V158: rendelésenként egy „Mind megvan” gomb – mint a buborékon a zöld
+   pipa: a rendelés összes itt lévő tétele egyszerre megérkezettnek jelölhető. */
+function backlogOrderButtonsV158(list){
+  const byOrder=new Map();
+  for(const b of list){const k=String(b.orderLabel||b.orderNo||'—');if(!byOrder.has(k))byOrder.set(k,[]);byOrder.get(k).push(b.id)}
+  return `<div class="v158-order-all">${[...byOrder.entries()].map(([label,ids])=>`<span class="v158-order-row"><b>${esc(label)}</b> · ${ids.length} tétel <button type="button" class="bl-arrived v158-all" onclick="event.stopPropagation();markBacklogOrderArrivedV158('${esc(ids.join(','))}')">✓ Mind megvan</button></span>`).join('')}</div>`;
+}
+window.markBacklogOrderArrivedV158=idsCsv=>{
+  const ids=String(idsCsv||'').split(',').filter(Boolean);
+  const list=(state.backlog||[]).filter(b=>ids.includes(String(b.id)));
+  if(!list.length)return;
+  const label=backlogRecordData(list[0]).orderLabel||list[0].orderNo||'';
+  if(!confirm(`Megvan mind a ${list.length} tétel${label?` (${label})`:''}?`))return;
+  let missing=0;
+  state.resolvedBacklog=state.resolvedBacklog||[];
+  for(const b of list){
+    const o=state.orders.find(x=>x.id===b.targetOrderId);
+    const it=o?.items?.find(x=>String(x._id)===String(b.itemId));
+    if(!it){missing++;continue}
+    it.received=true;it.missingQty='';
+    o.completed=(o.items||[]).length>0&&o.items.every(x=>x.received);
+    if(o.completed)delete o.manualOffV155;
+    state.resolvedBacklog.push({...b,resolvedAt:new Date().toISOString()});
+    state.backlog=state.backlog.filter(x=>x.id!==b.id);
+  }
+  save();renderBacklog();
+  if(missing)alert(`${missing} tétel már nincs meg a célfuvarban, azokat nem lehetett megjelölni.`);
+};
+window.markUndatedGroupArrivedV158=gkey=>{
+  const key=String(gkey||'').replace(/^g:/,'');
+  const list=undatedEntriesV139('').filter(b=>`${b.orderNo||'—'}|${b.sourceOrderId}`===key);
+  if(!list.length)return;
+  if(!confirm(`Megvan mind a ${list.length} tétel (${list[0].orderNo||'—'})?`))return;
+  state.resolvedBacklog=state.resolvedBacklog||[];
+  const touched=new Set();
+  for(const b of list){
+    const source=state.orders.find(x=>x.id===b.sourceOrderId);
+    if(b.virtualV139){
+      const it=source?.items?.find(x=>String(x._id)===String(b.itemId));
+      if(it){it.received=true;it.missingQty='';it.shortageOpen=false;touched.add(source)}
+      continue;
+    }
+    /* a dátum nélküli bejegyzés: a tétel kipipálva visszakerül az eredeti
+       fuvarba (ott teljesül), a hátralékból kikerül */
+    if(source){
+      const snap=b.itemSnapshotV139||{name:b.name,code:b.code,qty:b.quantity,unit:b.unit};
+      const twin=(source.items||[]).find(x=>x.received&&x.code&&x.code===snap.code&&x.name===snap.name);
+      if(twin)twin.qty=formatQty(numericQty(twin.qty)+numericQty(snap.qty));
+      else{source.items=source.items||[];source.items.push({...snap,_id:uid(),received:true,missingQty:'',moveTargetDate:'',shortageOpen:false})}
+      touched.add(source);
+    }
+    state.resolvedBacklog.push({...b,resolvedAt:new Date().toISOString()});
+    state.backlog=state.backlog.filter(x=>x.id!==b.id);
+  }
+  for(const o of touched){o.completed=(o.items||[]).length>0&&o.items.every(x=>x.received);if(o.completed)delete o.manualOffV155}
+  save();renderBacklog();
+};
 function renderBacklog() {
   const host = $('#backlogBody'); if (!host) return;
   const today = localISO(new Date());
@@ -4224,7 +4284,7 @@ function renderUndatedSectionV139(q){
     const first=list[0],driver=driverNameV139(first.sourceOrderId,first);
     const gkey=`g:${k}`;
     return `<div class="bl-supplier v139-group">
-      <div class="bl-supplier-head"><b>${esc((typeof orderLabelV145==='function'?orderLabelV145(state.orders.find(x=>x.id===first.sourceOrderId)):'')||first.orderNo||'—')} · ${esc(first.supplier||'Ismeretlen beszállító')}</b><span>${esc(first.projectName||'')}${driver?` · ${esc(driver)}`:''}${first.sourceDateV139?` · eredetileg: ${esc(first.sourceDateV139)}`:''}</span></div>
+      <div class="bl-supplier-head"><b>${esc((typeof orderLabelV145==='function'?orderLabelV145(state.orders.find(x=>x.id===first.sourceOrderId)):'')||first.orderNo||'—')} · ${esc(first.supplier||'Ismeretlen beszállító')}</b><span>${esc(first.projectName||'')}${driver?` · ${esc(driver)}`:''}${first.sourceDateV139?` · eredetileg: ${esc(first.sourceDateV139)}`:''}</span><button type="button" class="bl-arrived v158-all" title="A rendelés összes itt lévő tétele megvan" onclick="markUndatedGroupArrivedV158('${esc(gkey)}')">✓ Mind megvan</button></div>
       ${list.map(b=>`<div class="bl-item v139-item ${b.virtualV139?'v139-forgotten':'v139-undated'}">
         <div class="bl-item-main">
           <div class="bl-item-name">${esc(b.name)}${b.code?` <span class="bl-code">${esc(b.code)}</span>`:''}</div>
