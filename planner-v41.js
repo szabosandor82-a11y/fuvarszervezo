@@ -1997,11 +1997,11 @@
     input.addEventListener('change', () => addExtraFilesV159(entry, input.files));
     /* V160: a kiemelés nem „remeg”, ha az egér a mező szövege fölé ér */
     let depth = 0;
-    box.addEventListener('dragenter', event => { event.preventDefault(); event.stopPropagation(); depth++; drop.classList.add('drag'); });
+    box.addEventListener('dragenter', event => { event.preventDefault(); event.stopPropagation(); depth++; drop.classList.add('v161-dragover'); });
     box.addEventListener('dragover', event => { event.preventDefault(); event.stopPropagation(); });
-    box.addEventListener('dragleave', event => { event.stopPropagation(); depth = Math.max(0, depth - 1); if (!depth) drop.classList.remove('drag'); });
+    box.addEventListener('dragleave', event => { event.stopPropagation(); depth = Math.max(0, depth - 1); if (!depth) drop.classList.remove('v161-dragover'); });
     box.addEventListener('drop', event => {
-      event.preventDefault(); event.stopPropagation(); depth = 0; drop.classList.remove('drag');
+      event.preventDefault(); event.stopPropagation(); depth = 0; drop.classList.remove('v161-dragover');
       addExtraFilesV159(entry, event.dataTransfer?.files);
     });
     box.querySelectorAll('[data-v159-remove]').forEach(button => button.addEventListener('click', () => {

@@ -106,10 +106,10 @@
      „kilépett / belépett” jelzései nem kapcsolgatják a kiemelést */
   function steadyDrop(zone, onFiles) {
     let depth = 0;
-    zone.addEventListener('dragenter', event => { event.preventDefault(); event.stopPropagation(); depth++; zone.classList.add('drag'); });
+    zone.addEventListener('dragenter', event => { event.preventDefault(); event.stopPropagation(); depth++; zone.classList.add('v161-dragover'); });
     zone.addEventListener('dragover', event => { event.preventDefault(); event.stopPropagation(); });
-    zone.addEventListener('dragleave', event => { event.stopPropagation(); depth = Math.max(0, depth - 1); if (!depth) zone.classList.remove('drag'); });
-    zone.addEventListener('drop', event => { event.preventDefault(); event.stopPropagation(); depth = 0; zone.classList.remove('drag'); onFiles(event.dataTransfer?.files); });
+    zone.addEventListener('dragleave', event => { event.stopPropagation(); depth = Math.max(0, depth - 1); if (!depth) zone.classList.remove('v161-dragover'); });
+    zone.addEventListener('drop', event => { event.preventDefault(); event.stopPropagation(); depth = 0; zone.classList.remove('v161-dragover'); onFiles(event.dataTransfer?.files); });
   }
 
   function installUi() {
