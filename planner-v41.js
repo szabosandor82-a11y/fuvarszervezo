@@ -1995,10 +1995,13 @@
     drop.addEventListener('click', () => input.click());
     drop.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); input.click(); } });
     input.addEventListener('change', () => addExtraFilesV159(entry, input.files));
-    for (const type of ['dragenter', 'dragover']) box.addEventListener(type, event => { event.preventDefault(); event.stopPropagation(); drop.classList.add('drag'); });
-    box.addEventListener('dragleave', event => { event.stopPropagation(); drop.classList.remove('drag'); });
+    /* V160: a kiemelés nem „remeg”, ha az egér a mező szövege fölé ér */
+    let depth = 0;
+    box.addEventListener('dragenter', event => { event.preventDefault(); event.stopPropagation(); depth++; drop.classList.add('drag'); });
+    box.addEventListener('dragover', event => { event.preventDefault(); event.stopPropagation(); });
+    box.addEventListener('dragleave', event => { event.stopPropagation(); depth = Math.max(0, depth - 1); if (!depth) drop.classList.remove('drag'); });
     box.addEventListener('drop', event => {
-      event.preventDefault(); event.stopPropagation(); drop.classList.remove('drag');
+      event.preventDefault(); event.stopPropagation(); depth = 0; drop.classList.remove('drag');
       addExtraFilesV159(entry, event.dataTransfer?.files);
     });
     box.querySelectorAll('[data-v159-remove]').forEach(button => button.addEventListener('click', () => {

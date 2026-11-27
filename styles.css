@@ -1829,3 +1829,12 @@ body>nav .nav[data-page="outlookImport"].active{background:linear-gradient(110de
 .v159-cal-link:hover{background:#e3f1fb;color:#0b5c99}
 article.bubble.v159-flash,.mobile-user-row.v159-flash{animation:v159flash 1s ease-in-out 3;outline:3px solid #f5a623;outline-offset:2px}
 @keyframes v159flash{0%,100%{outline-color:#f5a623}50%{outline-color:transparent}}
+
+/* V160: Outlook import előnézet a Függő rendelések oldalon; a behúzási sáv nem remeg */
+.v159-pending-drop>span{pointer-events:none}
+.v159-pending-drop{transition:none}
+.v160-pending-import{margin:0 0 16px;padding:12px;border:1px solid #bcd3e4}
+.v160-pending-import[hidden]{display:none}
+.v160-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;margin-bottom:8px}
+.v160-summary{color:#4f6676;font-size:13px}
+.v160-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap}
