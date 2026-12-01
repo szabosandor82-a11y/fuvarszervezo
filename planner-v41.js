@@ -1912,7 +1912,8 @@
   }
 
   function emptyPreviewText(category) {
-    return `<div class="v41-empty-preview">Még nincs ${category === 'martin' ? 'Martin / Platós' : 'Dobozos'} rendelés feldolgozva.</div>`;
+    /* V162: helytakarékosság – üres előnézetnél nincs felirat */
+    return '';
   }
 
 
@@ -1946,8 +1947,44 @@
   }
   global.setAllEntriesCompanyV126 = setAllEntriesCompanyV126;
 
+  /* V162: módosításkor a nézet a szerkesztett kártyán marad. A kártyák
+     újrarajzolásakor a böngésző elvesztette a görgetési helyet, és a lap
+     tetejére ugrott. Megjegyezzük, melyik kártyán dolgoztál és hol volt a
+     képernyőn, és rajzolás után oda görgetünk vissza. */
+  let lastCardIdV162 = '';
+  if (typeof document !== 'undefined') {
+    const remember = event => { const card = event.target?.closest?.('.v38-preview-card'); if (card?.dataset.entryId) lastCardIdV162 = card.dataset.entryId; };
+    document.addEventListener('pointerdown', remember, true);
+    document.addEventListener('focusin', remember, true);
+  }
+  function scrollParentV162(element) {
+    for (let el = element?.parentElement; el && el !== document.body; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight) return el;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+  const cardElV162 = id => id ? [...document.querySelectorAll('.v38-preview-card')].find(card => card.dataset.entryId === id) : null;
+
   function renderPending() {
     if (typeof document === 'undefined') return;
+    const anchorBefore = cardElV162(lastCardIdV162);
+    const anchorTop = anchorBefore ? anchorBefore.getBoundingClientRect().top : null;
+    const scroller = scrollParentV162(anchorBefore || document.getElementById('v41BoxPreview'));
+    const scrollBefore = scroller ? scroller.scrollTop : 0;
+    try { renderPendingInnerV162(); }
+    finally {
+      try {
+        const anchorAfter = cardElV162(lastCardIdV162);
+        if (scroller) {
+          scroller.scrollTop = scrollBefore;
+          if (anchorAfter && anchorTop != null) scroller.scrollTop += anchorAfter.getBoundingClientRect().top - anchorTop;
+        }
+      } catch (_) {}
+    }
+  }
+
+  function renderPendingInnerV162() {
     const boxContainer = document.getElementById('v41BoxPreview');
     const martinContainer = document.getElementById('v41MartinPreview');
     const summary = document.getElementById('v38ImportSummary');
@@ -2539,16 +2576,16 @@ ${entry.subject || ''}`) || project;
     if (pending.length && !confirm('Törlöd az Outlook-import teljes előnézetét?')) return;
     pending = [];
     renderPending();
-    setDropStatus('dobozos', 'Még nincs fájl.');
-    setDropStatus('martin', 'Még nincs fájl.');
+    setDropStatus('dobozos', '');
+    setDropStatus('martin', '');
   }
 
   function clearAllImports() {
     if (pending.length && !confirm('Törlöd az Outlook-import jelenlegi előnézetét? A már jóváhagyott fuvarok megmaradnak.')) return;
     pending = [];
     renderPending();
-    setDropStatus('dobozos', 'Még nincs fájl.');
-    setDropStatus('martin', 'Még nincs fájl.');
+    setDropStatus('dobozos', '');
+    setDropStatus('martin', '');
     if (typeof updateSummary === 'function') updateSummary();
   }
 
