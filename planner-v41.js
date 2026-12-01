@@ -1890,7 +1890,6 @@
         <label>Felvétel dátuma<input data-field="scheduleDate" type="date" value="${htmlEsc(entry.scheduleDate)}"></label>
         <label>Sofőr${driverSelectV150(entry)}</label>
         <div class="v151-import-pending"><label class="check"><input type="checkbox" class="v151-pending-check" ${entry.pendingV151 ? 'checked' : ''}> Függő rendelésbe (még nincs visszaigazolva)</label>${entry.pendingV151 ? `<label>Rákérdezés napja<input type="date" class="v151-pending-date" value="${htmlEsc(entry.pendingV151.date || '')}"></label>` : ''}</div>
-        ${extraAttachHtmlV159(entry)}
         ${entry.messageOrderNos?.length > 1 ? `<label class="v43-all-order-nos">Rendelésszámok a levélben<input value="${htmlEsc(entry.messageOrderNos.join(', '))}" readonly></label>` : ''}
         <label>${entry.messageOrderNos?.length > 1 ? 'Aktuális rendelés száma' : 'Rendelésszám'}<input data-field="orderNo" value="${htmlEsc(entry.orderNo)}" placeholder="pl. 004911">${(entry.fullOrderRefs || []).length ? `<small class="v145-ref">Bizonylat: ${htmlEsc(entry.fullOrderRefs.join(', '))}</small>` : ''}</label>
         <label>Felrakó neve${supplierNameSelect(entry)}</label>
@@ -1903,6 +1902,7 @@
         <textarea data-field="manualItems" rows="${entry.items.length ? 2 : 3}"
           placeholder="Pl. 4 tábla OSB, 2 zsák gipsz – ez a szöveg megjelenik az admin és a sofőri felületen is">${htmlEsc(entry.manualItems || '')}</textarea>
       </label>
+      ${extraAttachHtmlV159(entry)}
       <details><summary>Tételek (${entry.items.length}) és felismerési adatok</summary>
         ${entry.items.length ? `<div class="v38-items">${entry.items.map(item => `<div><b>${htmlEsc(item.code)}</b><span>${htmlEsc(item.name)}</span><span>${htmlEsc(item.qty)} ${htmlEsc(item.unit)}</span></div>`).join('')}</div>` : '<p>Nincs automatikusan felismert tétel.</p>'}
         ${entry.extractionReason ? `<p><b>Felismerés:</b> ${htmlEsc(entry.extractionReason)}</p>` : ''}

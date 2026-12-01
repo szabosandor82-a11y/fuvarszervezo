@@ -1884,3 +1884,7 @@ article.bubble.v159-flash,.mobile-user-row.v159-flash{animation:v159flash 1s eas
 @media(max-width:760px){.v41-category-preview .v38-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#outlookImport .v38-dropzone{position:static}}
 /* V162: a Függő rendelések import sávja dupla magas, és görgetéskor látszik */
 .v159-pending-drop{min-height:104px;display:flex;align-items:center;justify-content:center;font-size:16px;position:sticky;top:0;z-index:6}
+
+/* V163: az „Egyéb mellékletek” mező a kiegészítő megjegyzés és a felismert tételek között */
+.v38-preview-card>.v159-attach{margin:6px 0 0}
+.v41-category-preview .v38-preview-card>.v159-attach{margin:4px 0 0;padding:4px 8px;font-size:11.5px}
