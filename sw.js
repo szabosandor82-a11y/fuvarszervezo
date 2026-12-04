@@ -1,12 +1,12 @@
-const CACHE_NAME = 'fuvarszervezo-v163-online-20261201-1';
+const CACHE_NAME = 'fuvarszervezo-v164-online-20261204-1';
 const APP_ASSETS = [
-  './', './index.html', './styles.css?v=163.0', './app.js?v=163.0', './data.js?v=163.0',
-  './planner-v32.js?v=163.0', './planner-v33.js?v=163.0', './planner-v34.js?v=163.0',
-  './planner-v35.js?v=163.0', './planner-v37.js?v=163.0', './daily-list-v93.js?v=163.0', './planner-v41.js?v=163.0',
-  './planner-v43.js?v=163.0', './planner-v44.js?v=163.0', './auth-v44-2.js?v=163.0', './chat-v138.js?v=163.0',
-  './pending-orders-v151.js?v=163.0', './v153.js?v=163.0', './v155.js?v=163.0', './v156.js?v=163.0', './v159.js?v=163.0',
-  './online-config.js?v=163.0', './online-v44-2.js?v=163.0',
-  './delivery-camera-v69.js?v=163.0', './ole-msg-reader.js?v=163.0', './manifest.webmanifest', './icon-192.png', './icon-512.png'
+  './', './index.html', './styles.css?v=164.0', './app.js?v=164.0', './data.js?v=164.0',
+  './planner-v32.js?v=164.0', './planner-v33.js?v=164.0', './planner-v34.js?v=164.0',
+  './planner-v35.js?v=164.0', './planner-v37.js?v=164.0', './daily-list-v93.js?v=164.0', './planner-v41.js?v=164.0',
+  './planner-v43.js?v=164.0', './planner-v44.js?v=164.0', './auth-v44-2.js?v=164.0', './chat-v138.js?v=164.0',
+  './pending-orders-v151.js?v=164.0', './v153.js?v=164.0', './v155.js?v=164.0', './v156.js?v=164.0', './v159.js?v=164.0', './v164.js?v=164.0',
+  './online-config.js?v=164.0', './online-v44-2.js?v=164.0',
+  './delivery-camera-v69.js?v=164.0', './ole-msg-reader.js?v=164.0', './manifest.webmanifest', './icon-192.png', './icon-512.png'
 ];
 self.addEventListener('install', event => event.waitUntil(
   caches.open(CACHE_NAME).then(cache => cache.addAll(APP_ASSETS)).then(() => self.skipWaiting())
