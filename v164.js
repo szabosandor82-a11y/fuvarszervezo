@@ -41,11 +41,15 @@
   }
   function recipientsFor(project, orders) {
     const people = st().recipients || [];
-    const ids = notifyIds(project);
-    let emails = ids.map(id => people.find(r => String(r.id) === id)?.email).filter(isEmail);
+    /* V164.1: egy átvevőnél több e-mail cím is megadható (vesszővel) */
+    const split = v => String(v || '').split(/[,;\s]+/).filter(isEmail);
+    let emails = [
+      ...peopleOfProject(project),
+      ...notifyIds(project).map(id => people.find(r => String(r.id) === id)).filter(Boolean)
+    ].flatMap(r => split(r.email));
     if (!emails.length) {
       const def = people.find(r => project && String(r.id) === String(project.defaultRecipientId));
-      emails = [def?.email, ...orders.map(o => o.recipientEmail)].filter(isEmail);
+      emails = [def?.email, ...orders.map(o => o.recipientEmail)].flatMap(split);
     }
     return [...new Set(emails.map(e => e.trim()))];
   }
@@ -253,30 +257,60 @@
     search.after(btn);
   }
 
-  /* ---------- „Értesítendők” a projekt szerkesztőjében ---------- */
-  function enhanceMasterDialog() {
-    const box = document.querySelector('#masterFields [data-v164-notify]');
-    if (!box || box.dataset.ready) return;
-    box.dataset.ready = '1';
-    const hidden = box.querySelector('input[data-mf="notifyRecipientIds"]');
-    const filter = box.querySelector('[data-v164-filter]');
-    const sync = () => { hidden.value = [...box.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value).join(','); box.querySelector('[data-v164-count]').textContent = `${hidden.value ? hidden.value.split(',').length : 0} kiválasztva`; };
-    box.addEventListener('change', sync);
-    filter.addEventListener('input', () => { const q = nrm(filter.value); box.querySelectorAll('.v164-person').forEach(l => { l.hidden = !!q && !nrm(l.textContent).includes(q) && !l.querySelector('input').checked; }); });
-    sync();
+  /* ---------- V164.1: az átvevő projektje (gördülő menü) ----------
+     Törzsadatok → Átvevők → szerkesztés: a „Projekt” mező gördülő menü a
+     projektek listájából. A projekt értesítő levele mindenkinek megy, akinek
+     ez a projekt van beállítva (pl. Moxy → 2–3 ember). */
+  function projectIdOfRecipient(r) {
+    const list = st().projects || [];
+    if (r?.projectId && list.some(p => String(p.id) === String(r.projectId))) return String(r.projectId);
+    const byName = list.find(p => nrm(p.name) && nrm(p.name) === nrm(r?.project));
+    if (byName) return String(byName.id);
+    return '';
   }
-  global.v164NotifyFieldHtml = (value, label) => {
-    const ids = String(value || '').split(',').map(x => x.trim()).filter(Boolean);
-    const people = (st().recipients || []).slice().sort((a, b) => (ids.includes(b.id) - ids.includes(a.id)) || String(a.name).localeCompare(String(b.name), 'hu'));
-    return `<div class="v164-notify" data-v164-notify><b>${esc(label)}</b> <small data-v164-count></small>
-      <input type="hidden" data-mf="notifyRecipientIds" value="${esc(ids.join(','))}">
-      <input type="search" data-v164-filter placeholder="Keresés név vagy projekt szerint…">
-      <div class="v164-people">${people.map(r => `<label class="v164-person"><input type="checkbox" value="${esc(r.id)}" ${ids.includes(String(r.id)) ? 'checked' : ''}> ${esc(r.name)}${r.project ? ` · <small>${esc(r.project)}</small>` : ''}${r.email ? '' : ' <small class="v164-warn">(nincs e-mail)</small>'}</label>`).join('')}</div>
+  function peopleOfProject(project) {
+    if (!project) return [];
+    return (st().recipients || []).filter(r => projectIdOfRecipient(r) === String(project.id));
+  }
+  global.v164RecipientProjectsHtml = recipient => {
+    let pid = projectIdOfRecipient(recipient);
+    if (!pid && recipient?.id) {                 // aki egy projekt alap átvevője, annak az a projektje
+      const own = (st().projects || []).filter(p => String(p.defaultRecipientId) === String(recipient.id));
+      if (own.length === 1) pid = String(own[0].id);
+    }
+    const projects = (st().projects || []).filter(p => p.active !== false || String(p.id) === pid)
+      .slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'hu'));
+    const current = projects.find(p => String(p.id) === pid);
+    return `<label>Projekt<select data-v164-project>
+        <option value="">– nincs projekthez rendelve –</option>
+        ${projects.map(p => `<option value="${esc(p.id)}" ${String(p.id) === pid ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+      </select><input type="hidden" data-mf="project" value="${esc(current?.name || recipient?.project || '')}"><input type="hidden" data-mf="projectId" value="${esc(pid)}"></label>`;
+  };
+  function enhanceRecipientDialog() {
+    const sel = document.querySelector('#masterFields select[data-v164-project]');
+    if (!sel || sel.dataset.ready) return;
+    sel.dataset.ready = '1';
+    const label = sel.closest('label');
+    sel.addEventListener('change', () => {
+      const p = (st().projects || []).find(x => String(x.id) === sel.value);
+      label.querySelector('input[data-mf="project"]').value = p?.name || '';
+      label.querySelector('input[data-mf="projectId"]').value = p ? String(p.id) : '';
+    });
+  }
+
+  /* a projekt szerkesztőjében: kik kapják a levelet (csak megjelenítés) */
+  global.v164NotifyFieldHtml = (value, label, project) => {
+    const people = peopleOfProject(project);
+    return `<div class="v164-notify"><b>Értesítendők</b> <small>(az Átvevőknél, a „Projekt” menüben állítható)</small>
+      <div class="v164-people">${people.length ? people.map(r => `<div class="v164-person">${esc(r.name)} · <small>${r.email ? esc(r.email) : '<span class="v164-warn">nincs e-mail</span>'}</small></div>`).join('') : '<small>Senki nincs ehhez a projekthez rendelve – a levél az alap átvevőnek megy.</small>'}</div>
     </div>`;
   };
+  function enhanceMasterDialog() {}
+  function wrapMasterSubmit() {}
 
   function install() {
     installButton();
+    wrapMasterSubmit();
     if (!document.getElementById('v164Css')) {
       const css = document.createElement('style'); css.id = 'v164Css';
       css.textContent = `
@@ -298,7 +332,7 @@
         @media(max-width:760px){.v164-row{grid-template-columns:1fr}.v164-notify-btn{padding:8px}}`;
       document.head.appendChild(css);
     }
-    try { new MutationObserver(enhanceMasterDialog).observe(document.body, { childList: true, subtree: true }); } catch (_) {}
+    try { new MutationObserver(() => { enhanceMasterDialog(); enhanceRecipientDialog(); }).observe(document.body, { childList: true, subtree: true }); } catch (_) {}
   }
 
   global.v164GroupsFor = groupsFor;
