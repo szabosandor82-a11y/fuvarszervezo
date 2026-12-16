@@ -64,7 +64,11 @@
     /* V73: a CÍM is a kulcs része. Korábban üres címmel hívtuk a
        canonicalStop-ot, ezért a Szatmári késmárki és nagytétényi telephelye
        egyetlen egységbe került – pedig két külön helyre kell menni értük. */
-    const address = master?.address || value?.pickupAddress || source.pickupAddress || '';
+    /* V166: a fuvar SAJÁT felrakó címe dönt – a beszállító törzsadatbeli címe
+       csak akkor, ha a fuvaron nincs cím. Eddig a törzsadat címe nyert, így
+       egy cég két telephelye (pl. Bau System Budaörs és Soroksári út) egy
+       keretbe került, és csak együtt lehetett mozgatni. */
+    const address = value?.pickupAddress || source.pickupAddress || master?.address || '';
     if (name) {
       const canonical = global.V35Planner?.canonicalStop
         ? global.V35Planner.canonicalStop({ name, address })

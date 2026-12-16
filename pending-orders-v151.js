@@ -357,11 +357,14 @@
     return copy;
   }
   function moveOrderToPending(order, date, note, isNew = false) {
-    const keepOriginal = !isNew;
+    /* V166: a fuvar szerkesztőjéből a „Függő rendelésbe” ÁTHELYEZ (a fuvar
+       eltűnik a főoldalról és a sofőrtől, csak a függők között marad) –
+       ugyanazzal az azonosítóval, így a levél és a mellékletek vele mennek. */
+    const keepOriginal = false;
     const { placementV148, localUpdatedAt, onlineUpdatedAt, ...moved } = order;
     const copy = keepOriginal ? cleanCopyV153(order) : moved;
     const rec = { id: uid(), status: 'open', createdAt: new Date().toISOString(), orderNo: order.orderNo || '', orderLabel: global.orderLabelV145 ? global.orderLabelV145(order) : '', supplierName: order.pickupName || '', projectName: order.projectName || '', followupDate: date, note, order: copy,
-      log: [{ at: new Date().toISOString(), by: me(), text: `${isNew ? 'új fuvarként felvéve' : `fuvarból másolva (a fuvar marad: ${fmt(order.scheduleDate)})`}, rákérdezés: ${fmt(date)}` }] };
+      log: [{ at: new Date().toISOString(), by: me(), text: `${isNew ? 'új fuvarként felvéve' : `fuvarból áttéve (${fmt(order.scheduleDate)})`}, rákérdezés: ${fmt(date)}` }] };
     list().push(rec);
     if (!keepOriginal) state.orders = (state.orders || []).filter(o => o !== order);
     return rec;
@@ -402,7 +405,7 @@
     const order = (state.orders || []).find(o => String(o.id) === String(orderId)); if (!order) return;
     const d = dlg('v151FromOrder');
     d.innerHTML = `<form method="dialog" class="v150-form"><h3>Függő rendelésbe – ${esc(global.orderLabelV145 ? global.orderLabelV145(order) : order.orderNo || '')}</h3>
-      <p class="v147-hint">A fuvar a helyén marad. Egy másolata (a teljes rendelt mennyiséggel) a Függő rendelések közé kerül – amit közben bárhol kipipálnak, az a másolatból is levonódik.</p>
+      <p class="v147-hint">A fuvar kikerül a fuvarok közül (a sofőr sem látja), és a Függő rendelések között vár, amíg a „Megjött → fuvarok közé” gombbal vissza nem teszed.</p>
       ${global.v153PlacesHtml ? global.v153PlacesHtml(order, { excludeOrderIds: [] }) : ''}
       <label>Mikor kérdezzek rá?<input type="date" name="date" value="${esc(workdayAfter(2))}"></label>
       <label>Teendő / megjegyzés<textarea name="note" rows="2" placeholder="pl. visszaigazolásra vár"></textarea></label>
@@ -411,9 +414,9 @@
     d.querySelector('[data-ok]').onclick = () => {
       const date = d.querySelector('[name="date"]').value; if (!date) return;
       const rec = moveOrderToPending(order, date, d.querySelector('[name="note"]').value.trim());
-      d.close();
+      d.close(); document.getElementById('orderDialog')?.close?.();
       touch(rec); save(); if (typeof render === 'function') render();
-      global.toastV147?.('A fuvar másolata a Függő rendelések közé került (a fuvar a helyén maradt).');
+      global.toastV147?.('A fuvar a Függő rendelések közé került.');
     };
     if (!d.open) d.showModal();
   }

@@ -287,6 +287,7 @@
       </select><input type="hidden" data-mf="project" value="${esc(current?.name || recipient?.project || '')}"><input type="hidden" data-mf="projectId" value="${esc(pid)}"></label>`;
   };
   function enhanceRecipientDialog() {
+    if (typeof document === 'undefined' || !document?.querySelector) return;
     const sel = document.querySelector('#masterFields select[data-v164-project]');
     if (!sel || sel.dataset.ready) return;
     sel.dataset.ready = '1';
@@ -332,7 +333,7 @@
         @media(max-width:760px){.v164-row{grid-template-columns:1fr}.v164-notify-btn{padding:8px}}`;
       document.head.appendChild(css);
     }
-    try { new MutationObserver(() => { enhanceMasterDialog(); enhanceRecipientDialog(); }).observe(document.body, { childList: true, subtree: true }); } catch (_) {}
+    try { new MutationObserver(() => { try { enhanceMasterDialog(); enhanceRecipientDialog(); } catch (_) {} }).observe(document.body, { childList: true, subtree: true }); } catch (_) {}
   }
 
   global.v164GroupsFor = groupsFor;
